@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SW3RVE Prototype</title>
+<meta name="claude:search" content="A playable 3D bikelife game prototype with VR support. Kick-start a gas bike or scooter, ride around a city block, and pull wheelies. Black and red dashboard, keyboard, touch and VR controller input.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0a0c;color:#fff;font:14px system-ui,sans-serif;touch-action:none;user-select:none}
+canvas{display:block}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;background:#0a0a0ccc}
+#hud b{color:#ff2233}
+#pad{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
+button{background:#e61423;color:#fff;border:0;border-radius:10px;padding:14px 13px;font-weight:700}
+</style></head><body>
+<div id="hud"><b>SW3RVE</b> <span id="s"></span><br><small>K kick · W gas · S brake · A/D steer · Space wheelie · B swap<br>Quest: A kick · hold right grip and twist back for gas · left trigger brake · left stick steer · left grip wheelie · B swap</small></div>
+<div id="pad"><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="k">KICK</button><button data-k="w">GAS</button><button data-k="s">BRAKE</button><button data-k=" ">WHEELIE</button><button data-k="b">SWAP</button><button id="vr">ENTER VR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,R=new T.WebGLRenderer({antialias:true});
+R.setSize(innerWidth,innerHeight);R.xr.enabled=true;R.xr.setReferenceSpaceType('local');document.body.prepend(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0x1b1d2b);S.fog=new T.Fog(0x1b1d2b,40,170);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,400);
+S.add(new T.HemisphereLight(0xffffff,0x333344,1));
+const M=c=>new T.MeshLambertMaterial({color:c});
+function box(w,h,d,c,x,y,z,p=S){const m=new T.Mesh(new T.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);p.add(m);return m}
+box(300,.1,300,0x2a2a30,0,-.06,0);
+for(let i=-150;i<150;i+=6){box(.2,.02,3,0xeeeeee,0,0,i);box(3,.02,.2,0xeeeeee,i,0,-40)}
+const solids=[];
+function building(x,z,w,h,d,c){box(w,h,d,c,x,h/2,z);solids.push([x,z,w/2+.7,d/2+.7])}
+for(let x=-100;x<=100;x+=25)for(let z=-100;z<=100;z+=25){if(Math.abs(x)<26&&Math.abs(z)<55)continue;building(x+6,z+6,11,6+Math.abs(x*7+z*3)%17,11,[0x55434a,0x3d4658,0x6b5b4a][Math.abs(x+z)%3])}
+// gas station
+box(12,.4,8,0xe61423,18,4.5,-18);for(const x of[13,23]){box(.4,4.5,.4,0xffffff,x,2.25,-18);solids.push([x,-18,.9,.9])}
+for(const x of[16,20]){box(.8,1.6,.5,0xe61423,x,.8,-18);solids.push([x,-18,1.1,.9])}
+
+const rig=new T.Group();S.add(rig);
+const seat=new T.Group();seat.position.set(0,1.4,.25);rig.add(seat);seat.add(cam);
+let bike,front,type=0;
+const types=[{n:'Gas bike',top:33,acc:11,c:0xe61423,r:.38,base:38},{n:'Scooter',top:20,acc:8,c:0x2266ff,r:.24,base:55}];
+function wheel(r,z,p){const g=new T.TorusGeometry(r,.09,10,24),m=new T.Mesh(g,M(0x111111));m.rotation.y=Math.PI/2;m.position.set(0,r,z);p.add(m)}
+const dc=document.createElement('canvas');dc.width=256;dc.height=128;const dx=dc.getContext('2d'),tex=new T.CanvasTexture(dc);
+function makeBike(){if(bike)rig.remove(bike);const t=types[type];bike=new T.Group();rig.add(bike);
+const p=new T.Group();p.position.z=.75;bike.add(p);bike.p=p;const b=new T.Group();b.position.z=-.75;p.add(b);
+wheel(t.r,.75,b);wheel(t.r,-.75,b);
+if(type){box(.42,.1,.8,0x222222,0,.3,0,b);box(.4,.5,.6,t.c,0,.6,.45,b);box(.36,.8,.14,t.c,0,.65,-.55,b)}
+else{box(.28,.35,.55,0x555560,0,.45,0,b);box(.3,.22,.6,t.c,0,.85,-.15,b);box(.24,.12,.65,0x111111,0,.82,.45,b);box(.1,.1,.8,0x999999,.18,.4,.5,b)}
+front=new T.Group();front.position.set(0,1,-.5);b.add(front);
+for(const x of[-.08,.08]){const f=box(.05,.75,.05,0xbbbbbb,x,-.3,-.13,front);f.rotation.x=.35}
+box(.75,.05,.05,0x222222,0,.08,0,front);for(const x of[-.34,.34])box(.14,.07,.07,0x111111,x,.08,0,front);
+const d=new T.Mesh(new T.PlaneGeometry(.3,.15),new T.MeshBasicMaterial({map:tex}));d.position.set(0,.2,-.03);d.rotation.x=-.5;front.add(d)}
+makeBike();
+
+let au,osc,gain,filt;
+function audio(){if(au)return au.resume();au=new(window.AudioContext||window.webkitAudioContext)();osc=au.createOscillator();osc.type='sawtooth';filt=au.createBiquadFilter();filt.type='lowpass';gain=au.createGain();gain.gain.value=0;osc.connect(filt).connect(gain).connect(au.destination);osc.start()}
+
+const K={};let on=false,kicks=0,last=0,speed=0,h=0,wh=0,rpm=0,msg='';
+function kick(){audio();if(on)return;const n=performance.now();if(n-last>2000)kicks=0;last=n;if(++kicks>=2){on=true;rpm=.6;msg=''}else msg='Kick again!'}
+function swap(){if(Math.abs(speed)>1)return;type^=1;on=false;kicks=0;makeBike()}
+function down(k){audio();if(!K[k]){if(k==='k')kick();if(k==='b')swap()}K[k]=1}
+addEventListener('keydown',e=>down(e.key.toLowerCase()));addEventListener('keyup',e=>K[e.key.toLowerCase()]=0);
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.onpointerdown=e=>{e.preventDefault();down(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[k]=0});
+
+const vr=document.getElementById('vr');
+vr.onclick=async()=>{audio();try{const s=await navigator.xr.requestSession('immersive-vr');await R.xr.setSession(s)}catch(e){msg='VR is blocked or unavailable here. Host this file on an HTTPS site and open it in the Quest browser.'}};
+
+const prev={};let q0=null;
+const clock=new T.Clock();
+R.setAnimationLoop((time,frame)=>{
+const dt=Math.min(clock.getDelta(),.05),t=types[type];
+let gas=K.w?1:0,brake=K.s?1:0,steer=(K.d?1:0)-(K.a?1:0),lift=K[' ']?1:0;
+const ses=R.xr.getSession();
+if(ses)for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;const right=src.handedness==='right';
+ const v=i=>g.buttons[i]?g.buttons[i].value:0;
+ if(right){
+  const pose=v(1)>.5&&frame&&src.gripSpace&&frame.getPose(src.gripSpace,R.xr.getReferenceSpace());
+  if(pose){const o=pose.transform.orientation,q=new T.Quaternion(o.x,o.y,o.z,o.w);if(!q0)q0=q.clone();
+   const r=q0.clone().invert().multiply(q),s=r.w<0?-1:1,ang=2*Math.atan2(r.z*s,r.w*s);gas=Math.max(gas,Math.min(1,Math.max(0,(ang-.08)/.8)))}else q0=null;
+  const a=v(4)>.5,b=v(5)>.5;if(a&&!prev.a)kick();if(b&&!prev.b)swap();prev.a=a;prev.b=b}
+ else{brake=Math.max(brake,v(0));const x=g.axes[2]||0;if(Math.abs(x)>.15)steer=x}
+ if(!right&&v(1)>.5)lift=1}
+if(on){speed+=gas*t.acc*(1-speed/t.top)*dt;rpm+=((.15+gas*.85)-rpm)*dt*5}else rpm=0;
+speed=Math.max(0,speed-(brake*18+1.2+speed*.04)*dt);
+h-=steer*dt*1.7*Math.min(1,speed/5)/(1+speed/35);
+const nx=rig.position.x-Math.sin(h)*speed*dt,nz=rig.position.z-Math.cos(h)*speed*dt;
+if(Math.abs(nx)>145||Math.abs(nz)>145||solids.some(s=>Math.abs(nx-s[0])<s[2]&&Math.abs(nz-s[1])<s[3]))speed=0;else{rig.position.x=nx;rig.position.z=nz}
+rig.rotation.y=h;
+wh+=((lift&&gas>.5&&on&&speed>4?.6:0)-wh)*dt*4;
+bike.p.position.y=0;bike.p.rotation.x=wh;bike.rotation.z=-steer*Math.min(speed/30,.45);front.rotation.y=-steer*.35;
+seat.position.y=1.4+wh*.4;
+if(au){osc.frequency.value=t.base+rpm*110+(on?Math.random()*3:0);filt.frequency.value=250+rpm*1500;gain.gain.value=on?.07+rpm*.08:0}
+const mph=Math.round(speed*2.237);
+dx.fillStyle='#0a0a0c';dx.fillRect(0,0,256,128);dx.fillStyle='#fff';dx.textAlign='center';dx.font='bold 56px system-ui';dx.fillText(mph+' mph',128,66);dx.font='20px system-ui';dx.fillStyle='#ff2233';dx.fillText(on?t.n:'PRESS A TWICE',128,108);tex.needsUpdate=true;
+document.getElementById('s').textContent=t.n+' · '+mph+' mph · '+(msg||(on?'engine on':'kick to start (tap twice)'));
+R.render(S,cam)});
+addEventListener('resize',()=>{if(R.xr.isPresenting)return;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+</script></body></html>
