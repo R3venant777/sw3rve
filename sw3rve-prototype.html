@@ -12,8 +12,8 @@ canvas{display:block}
 #pad{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
 button{background:#e61423;color:#fff;border:0;border-radius:10px;padding:14px 13px;font-weight:700}
 </style></head><body>
-<div id="hud"><b>SW3RVE</b> <span id="s"></span><br><small>K kick · W gas · S brake · A/D steer · Space wheelie · B swap<br>Quest: A kick · hold right grip and twist back for gas · left trigger brake · left stick steer · left grip wheelie · B swap</small></div>
-<div id="pad"><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="k">KICK</button><button data-k="w">GAS</button><button data-k="s">BRAKE</button><button data-k=" ">WHEELIE</button><button data-k="b">SWAP</button><button id="vr">ENTER VR</button></div>
+<div id="hud"><b>SW3RVE</b> <span id="s"></span><br><small>K kick · W gas · S brake · A/D steer · Space wheelie · B swap<br>Quest: A kick · hold right grip and twist back for gas · left trigger brake · left stick steer · left grip wheelie · B swap · E or Y get off/on</small></div>
+<div id="pad"><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="k">KICK</button><button data-k="w">GAS</button><button data-k="s">BRAKE</button><button data-k=" ">WHEELIE</button><button data-k="b">SWAP</button><button data-k="e">ON/OFF</button><button id="vr">ENTER VR</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const T=THREE,R=new T.WebGLRenderer({antialias:true});
@@ -38,6 +38,20 @@ let bike,front,type=0;
 const types=[{n:'Gas bike',top:33,acc:11,c:0xe61423,r:.38,base:38},{n:'Scooter',top:20,acc:8,c:0x2266ff,r:.24,base:55}];
 function wheel(r,z,p){const g=new T.TorusGeometry(r,.09,10,24),m=new T.Mesh(g,M(0x111111));m.rotation.y=Math.PI/2;m.position.set(0,r,z);p.add(m)}
 const dc=document.createElement('canvas');dc.width=256;dc.height=128;const dx=dc.getContext('2d'),tex=new T.CanvasTexture(dc);
+const V=(x,y,z)=>new T.Vector3(x,y,z);
+function limb(r,c,p){const m=new T.Mesh(new T.CylinderGeometry(r,r*.8,1,10),M(c));p.add(m);return m}
+function place(m,a,b){const d=b.clone().sub(a),l=d.length();m.position.copy(a).addScaledVector(d,.5);m.scale.y=l;m.quaternion.setFromUnitVectors(V(0,1,0),d.divideScalar(l))}
+let hands=[],arms=[];
+function rider(b){hands=[];arms=[];
+const body=limb(.17,0x18181c,b);place(body,V(0,.9,.5),V(0,1.18,.36));
+box(.36,.09,.22,0xe61423,0,1.17,.37,b);
+for(const s of[-1,1]){
+ const hip=V(s*.13,.92,.48),knee=V(s*.24,.78,.02),foot=V(s*.23,.36,-.08);
+ place(limb(.085,0x22232b,b),hip,knee);place(limb(.07,0x22232b,b),knee,foot);box(.13,.1,.26,0xe61423,foot.x,foot.y,foot.z-.05,b);
+ const h=new T.Group();h.position.set(s*.34,.08,0);front.add(h);
+ box(.1,.06,.11,0x111111,0,.055,0,h);for(let i=0;i<4;i++)box(.021,.075,.035,0xe61423,-.036+i*.024,.025,-.055,h);box(.03,.035,.08,0x111111,-s*.06,0,-.01,h);
+ hands.push(h);arms.push([limb(.06,0x18181c,b),limb(.048,0x18181c,b),V(s*.22,1.17,.36),s])}}
+function pose(gas){hands[1].rotation.x=gas*.7;for(const[u,f,sh,s]of arms){const w=V(s*.34,.14,.05).applyQuaternion(front.quaternion).add(front.position),el=sh.clone().lerp(w,.5).add(V(s*.09,-.1,0));place(u,sh,el);place(f,el,w)}}
 function makeBike(){if(bike)rig.remove(bike);const t=types[type];bike=new T.Group();rig.add(bike);
 const p=new T.Group();p.position.z=.75;bike.add(p);bike.p=p;const b=new T.Group();b.position.z=-.75;p.add(b);
 wheel(t.r,.75,b);wheel(t.r,-.75,b);
@@ -46,16 +60,26 @@ else{box(.28,.35,.55,0x555560,0,.45,0,b);box(.3,.22,.6,t.c,0,.85,-.15,b);box(.24
 front=new T.Group();front.position.set(0,1,-.5);b.add(front);
 for(const x of[-.08,.08]){const f=box(.05,.75,.05,0xbbbbbb,x,-.3,-.13,front);f.rotation.x=.35}
 box(.75,.05,.05,0x222222,0,.08,0,front);for(const x of[-.34,.34])box(.14,.07,.07,0x111111,x,.08,0,front);
-const d=new T.Mesh(new T.PlaneGeometry(.3,.15),new T.MeshBasicMaterial({map:tex}));d.position.set(0,.2,-.03);d.rotation.x=-.5;front.add(d)}
-makeBike();
+const d=new T.Mesh(new T.PlaneGeometry(.3,.15),new T.MeshBasicMaterial({map:tex}));d.position.set(0,.2,-.03);d.rotation.x=-.5;front.add(d);bike.rd=new T.Group();b.add(bike.rd);rider(bike.rd)}
 
-let au,osc,gain,filt;
+let off=false;
+const free=[-1,1].map(s=>{const g=new T.Group();seat.add(g);g.visible=false;box(.09,.05,.11,0x111111,0,0,.01,g);for(let i=0;i<4;i++)box(.019,.03,.08,0xe61423,-.033+i*.022,0,-.08,g);box(.03,.03,.07,0x111111,-s*.06,-.01,-.02,g);return g});
+const blocked=(x,z)=>Math.abs(x)>145||Math.abs(z)>145||solids.some(s=>Math.abs(x-s[0])<s[2]&&Math.abs(z-s[1])<s[3]);
+function toggle(){
+ if(!off){if(speed>1){msg='Stop before getting off';return}
+  off=true;speed=0;wh=0;bike.p.rotation.x=0;bike.rotation.z=0;S.attach(bike);
+  const x=rig.position.x-Math.cos(h)*.9,z=rig.position.z+Math.sin(h)*.9;if(!blocked(x,z))rig.position.set(x,0,z);msg='On foot'}
+ else{if(rig.position.distanceTo(bike.position)>2.2){msg='Walk closer to your bike';return}
+  off=false;rig.position.copy(bike.position);h=bike.rotation.setFromQuaternion(bike.quaternion,'YXZ').y;rig.rotation.y=h;rig.add(bike);bike.position.set(0,0,0);bike.rotation.set(0,0,0,'XYZ');msg=''}
+ bike.rd.visible=!off;hands.forEach(m=>m.visible=!off);
+ free.forEach((g,i)=>{g.visible=off;g.position.set(i?.25:-.25,-.4,-.55);g.quaternion.set(0,0,0,1)})}
+makeBike();
 function audio(){if(au)return au.resume();au=new(window.AudioContext||window.webkitAudioContext)();osc=au.createOscillator();osc.type='sawtooth';filt=au.createBiquadFilter();filt.type='lowpass';gain=au.createGain();gain.gain.value=0;osc.connect(filt).connect(gain).connect(au.destination);osc.start()}
 
 const K={};let on=false,kicks=0,last=0,speed=0,h=0,wh=0,rpm=0,msg='';
-function kick(){audio();if(on)return;const n=performance.now();if(n-last>2000)kicks=0;last=n;if(++kicks>=2){on=true;rpm=.6;msg=''}else msg='Kick again!'}
-function swap(){if(Math.abs(speed)>1)return;type^=1;on=false;kicks=0;makeBike()}
-function down(k){audio();if(!K[k]){if(k==='k')kick();if(k==='b')swap()}K[k]=1}
+function kick(){audio();if(on||off)return;const n=performance.now();if(n-last>2000)kicks=0;last=n;if(++kicks>=2){on=true;rpm=.6;msg=''}else msg='Kick again!'}
+function swap(){if(off||Math.abs(speed)>1)return;type^=1;on=false;kicks=0;makeBike()}
+function down(k){audio();if(!K[k]){if(k==='k')kick();if(k==='b')swap();if(k==='e')toggle()}K[k]=1}
 addEventListener('keydown',e=>down(e.key.toLowerCase()));addEventListener('keyup',e=>K[e.key.toLowerCase()]=0);
 document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.onpointerdown=e=>{e.preventDefault();down(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[k]=0});
 
@@ -67,6 +91,7 @@ const clock=new T.Clock();
 R.setAnimationLoop((time,frame)=>{
 const dt=Math.min(clock.getDelta(),.05),t=types[type];
 let gas=K.w?1:0,brake=K.s?1:0,steer=(K.d?1:0)-(K.a?1:0),lift=K[' ']?1:0;
+let lx=0,ly=0,rx=0;
 const ses=R.xr.getSession();
 if(ses)for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;const right=src.handedness==='right';
  const v=i=>g.buttons[i]?g.buttons[i].value:0;
@@ -74,9 +99,15 @@ if(ses)for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;con
   const pose=v(1)>.5&&frame&&src.gripSpace&&frame.getPose(src.gripSpace,R.xr.getReferenceSpace());
   if(pose){const o=pose.transform.orientation,q=new T.Quaternion(o.x,o.y,o.z,o.w);if(!q0)q0=q.clone();
    const r=q0.clone().invert().multiply(q),s=r.w<0?-1:1,ang=2*Math.atan2(r.z*s,r.w*s);gas=Math.max(gas,Math.min(1,Math.max(0,(ang-.08)/.8)))}else q0=null;
-  const a=v(4)>.5,b=v(5)>.5;if(a&&!prev.a)kick();if(b&&!prev.b)swap();prev.a=a;prev.b=b}
- else{brake=Math.max(brake,v(0));const x=g.axes[2]||0;if(Math.abs(x)>.15)steer=x}
+  const a=v(4)>.5,b=v(5)>.5;if(a&&!prev.a)kick();if(b&&!prev.b)swap();prev.a=a;prev.b=b;rx=g.axes[2]||0}
+ else{brake=Math.max(brake,v(0));lx=g.axes[2]||0;ly=g.axes[3]||0;const y=v(5)>.5;if(y&&!prev.y)toggle();prev.y=y;if(Math.abs(lx)>.15)steer=lx}
+ if(off&&frame&&src.gripSpace){const p=frame.getPose(src.gripSpace,R.xr.getReferenceSpace());if(p){const m=free[right?1:0];m.position.copy(p.transform.position);m.quaternion.copy(p.transform.orientation)}}
  if(!right&&v(1)>.5)lift=1}
+if(off){const dz=v=>Math.abs(v)>.15?v:0,fw=gas*(ses?0:1)+(K.w?(ses?1:0):0)-(K.s?1:0)-dz(ly),sd=dz(lx);
+ h-=(ses?dz(rx):steer)*2*dt;
+ const f=cam.getWorldDirection(V(0,0,0));f.y=0;f.normalize();
+ const x=rig.position.x+(f.x*fw-f.z*sd)*3*dt,z=rig.position.z+(f.z*fw+f.x*sd)*3*dt;if(!blocked(x,z))rig.position.set(x,0,z);
+ gas=brake=steer=lift=0}
 if(on){speed+=gas*t.acc*(1-speed/t.top)*dt;rpm+=((.15+gas*.85)-rpm)*dt*5}else rpm=0;
 speed=Math.max(0,speed-(brake*18+1.2+speed*.04)*dt);
 h-=steer*dt*1.7*Math.min(1,speed/5)/(1+speed/35);
@@ -84,8 +115,8 @@ const nx=rig.position.x-Math.sin(h)*speed*dt,nz=rig.position.z-Math.cos(h)*speed
 if(Math.abs(nx)>145||Math.abs(nz)>145||solids.some(s=>Math.abs(nx-s[0])<s[2]&&Math.abs(nz-s[1])<s[3]))speed=0;else{rig.position.x=nx;rig.position.z=nz}
 rig.rotation.y=h;
 wh+=((lift&&gas>.5&&on&&speed>4?.6:0)-wh)*dt*4;
-bike.p.position.y=0;bike.p.rotation.x=wh;bike.rotation.z=-steer*Math.min(speed/30,.45);front.rotation.y=-steer*.35;
-seat.position.y=1.4+wh*.4;
+bike.p.position.y=0;bike.p.rotation.x=wh;if(!off)bike.rotation.z=-steer*Math.min(speed/30,.45);front.rotation.y=-steer*.35;
+seat.position.set(0,off?1.65:1.4+wh*.4,off?0:.25);pose(gas);
 if(au){osc.frequency.value=t.base+rpm*110+(on?Math.random()*3:0);filt.frequency.value=250+rpm*1500;gain.gain.value=on?.07+rpm*.08:0}
 const mph=Math.round(speed*2.237);
 dx.fillStyle='#0a0a0c';dx.fillRect(0,0,256,128);dx.fillStyle='#fff';dx.textAlign='center';dx.font='bold 56px system-ui';dx.fillText(mph+' mph',128,66);dx.font='20px system-ui';dx.fillStyle='#ff2233';dx.fillText(on?t.n:'PRESS A TWICE',128,108);tex.needsUpdate=true;
